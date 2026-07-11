@@ -64,6 +64,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
   };
 
   const handleSelectItem = (item: Item) => {
+    // Mark selection as in progress to prevent triggering search after item is selected
     selectionInProgress.current = true;
     setQuery(item.item_name);
     setShowDropdown(false);
@@ -108,7 +109,7 @@ const SearchBar: React.FC<SearchBarProps> = ({
           {searchResults && searchResults.length > 0 ? (
             <FlatList
               data={searchResults}
-              keyExtractor={item => String(item.id)}
+              keyExtractor={(item: Item) => String(item.id)}
               renderItem={renderDropdownItem}
               scrollEnabled={searchResults.length > 4}
               style={searchResults.length > 4 ? styles.expandedList : undefined}
@@ -131,8 +132,9 @@ const SearchBar: React.FC<SearchBarProps> = ({
 
 const styles = StyleSheet.create({
   searchContainer: {
-    flex: 0,
+    position: 'relative',
     width: '100%',
+    zIndex: 1000,
   },
   container: {
     paddingVertical: 10,
@@ -150,6 +152,10 @@ const styles = StyleSheet.create({
     color: '#333',
   },
   dropdownContainer: {
+    position: 'absolute',
+    top: 60,
+    left: 0,
+    right: 0,
     backgroundColor: '#fff',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
@@ -158,7 +164,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
-    elevation: 3,
+    elevation: 5,
+    zIndex: 1001,
   },
   dropdownItem: {
     paddingVertical: 12,

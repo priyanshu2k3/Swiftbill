@@ -10,25 +10,17 @@ import {
   Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import SearchBar from './Searchbar';
-import type { Item } from '../../db/TableDefination';
 
 type HeaderProps = {
   showBack?: boolean;
   onBack?: () => void;
-  onSearch?: (keyword: string) => void;
-  onActionSelect?: (action: 'create' | 'update' | 'delete') => void;
-  onItemSelect?: (item: Item) => void;
-  searchResults?: Item[];
+  onActionSelect?: (action: 'create' | 'update' | 'delete' | 'sales') => void;
 };
 
 const Header: React.FC<HeaderProps> = ({
-  showBack: _showBack,
-  onBack: _onBack,
-  onSearch,
+  showBack = false,
+  onBack,
   onActionSelect,
-  onItemSelect,
-  searchResults = [],
 }) => {
   const insets = useSafeAreaInsets();
   const [drawerVisible, setDrawerVisible] = useState(false);
@@ -72,19 +64,19 @@ const Header: React.FC<HeaderProps> = ({
     onActionSelect?.('delete');
   };
 
+  const handleSales = () => {
+    closeDrawer();
+    onActionSelect?.('sales');
+  };
+
   return (
     <View>
       <View style={[styles.container, { paddingTop: insets.top || 8 }]}>
-        {/* Search bar takes most of the space */}
-        <View style={styles.searchWrapper}>
-          <SearchBar
-            onSearch={keyword => onSearch?.(keyword)}
-            onSelectItem={item => onItemSelect?.(item)}
-            searchResults={searchResults}
-          />
-        </View>
-
-        {/* Account icon on the right */}
+        {showBack && (
+          <TouchableOpacity onPress={onBack} style={styles.backButton}>
+            <Text style={styles.backText}>‹ Back</Text>
+          </TouchableOpacity>
+        )}
         <TouchableOpacity onPress={openDrawer} style={styles.accountButton}>
           <Text style={styles.accountIcon}>👤</Text>
         </TouchableOpacity>
@@ -131,6 +123,14 @@ const Header: React.FC<HeaderProps> = ({
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={[styles.drawerOption, styles.salesOption]}
+            onPress={handleSales}
+          >
+            <Text style={styles.salesText}>Recent sales</Text>
+            <Text style={styles.drawerSubText}>View completed invoices</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={[styles.drawerOption, styles.closeOption]}
             onPress={closeDrawer}
           >
@@ -145,25 +145,32 @@ const Header: React.FC<HeaderProps> = ({
 const styles = StyleSheet.create({
   container: {
     width: '100%',
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     paddingHorizontal: 12,
     backgroundColor: '#f8f8f8',
     borderBottomWidth: 1,
     borderBottomColor: '#e0e0e0',
   },
   accountButton: {
-    padding: 10,
-    marginLeft: 8,
-    marginRight: 8,
+    padding: 6,
+    marginLeft: 6,
+    marginRight: 4,
   },
   accountIcon: {
-    fontSize: 22,
+    fontSize: 19,
   },
-  searchWrapper: {
-    flex: 1,
-    paddingRight: 8,
+  backButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    marginRight: 'auto',
+  },
+  backText: {
+    color: '#007aff',
+    fontSize: 15,
+    fontWeight: '600',
   },
   modalOverlay: {
     flex: 1,
@@ -229,6 +236,14 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#d9534f',
+  },
+  salesOption: {
+    backgroundColor: '#eff6ff',
+  },
+  salesText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#007aff',
   },
   closeOption: {
     marginTop: 8,
