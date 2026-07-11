@@ -1,0 +1,13 @@
+    const resetDatabase = async () => {
+    try {
+      // This deletes the entire table and all data inside it!
+      await db.executeSync("DROP TABLE IF EXISTS Items;");
+      console.log('Old table destroyed.');
+      
+      // Now run your normal setup function to recreate it with the new column
+      await setupDatabase(); 
+      console.log('Fresh table created with search_tags!');
+    } catch (error) {
+      console.error('Failed to reset table:', error);
+    }
+  };
