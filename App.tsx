@@ -1,6 +1,7 @@
 import { useKeepAwake } from '@thehale/react-native-keep-awake';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+import BackgroundFetch from 'react-native-background-fetch';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { setupDatabase } from './db/TableDefination';
@@ -8,14 +9,21 @@ import Header from './src/components/Header';
 import AddItems from './src/screen/AddItems';
 import EditItems from './src/screen/EditItems';
 import SalesHistory from './src/screen/SalesHistory';
+import Configuration from './src/screen/Configuration';
 import type { SaleLine } from './db/SalesOperations';
+import {
+  backupToGoogleDrive,
+  backupSalesOrdersToGoogleDrive,
+  restoreItemsFromGoogleDrive,
+  runNightlyBackup,
+} from './src/services/DriveBackup';
 
 const App = () => {
   useKeepAwake();
 
   const [isDbReady, setIsDbReady] = useState(false);
   const [dbError, setDbError] = useState(false);
-  const [activeAction, setActiveAction] = useState<'add' | 'edit' | 'sales'>(
+  const [activeAction, setActiveAction] = useState<'add' | 'edit' | 'sales' | 'configuration'>(
     'add',
   );
   const [editAction, setEditAction] = useState<
@@ -24,12 +32,26 @@ const App = () => {
   const [repeatSaleLines, setRepeatSaleLines] = useState<SaleLine[] | null>(
     null,
   );
+  const [dataVersion, setDataVersion] = useState(0);
 
   useEffect(() => {
     const initializeApp = async () => {
       const success = await setupDatabase();
       if (success) {
         setIsDbReady(true);
+        void BackgroundFetch.configure(
+          { minimumFetchInterval: 15, stopOnTerminate: false, startOnBoot: true },
+          async taskId => {
+            try {
+              await runNightlyBackup();
+            } catch (error) {
+              console.error('Nightly backup failed:', error);
+            } finally {
+              BackgroundFetch.finish(taskId);
+            }
+          },
+          async taskId => BackgroundFetch.finish(taskId),
+        );
       } else {
         setDbError(true);
       }
@@ -39,8 +61,46 @@ const App = () => {
   }, []);
 
   const handleActionSelect = (
-    action: 'create' | 'update' | 'delete' | 'sales',
+    action: 'create' | 'update' | 'delete' | 'sales' | 'backup' | 'salesBackup' | 'sync' | 'configuration',
   ) => {
+    if (action === 'backup') {
+      void backupToGoogleDrive()
+        .then(changed => Alert.alert('Backup complete', changed ? 'Changed item data was saved to Google Drive.' : 'No item changes found; no new backup was created.'))
+        .catch(error => Alert.alert('Backup failed', error instanceof Error ? error.message : 'Unable to save the backup.'));
+      return;
+    }
+
+    if (action === 'salesBackup') {
+      void backupSalesOrdersToGoogleDrive()
+        .then(() => Alert.alert('Backup complete', 'Sales orders were saved to Google Drive.'))
+        .catch(error => Alert.alert('Backup failed', error instanceof Error ? error.message : 'Unable to save sales orders.'));
+      return;
+    }
+
+    if (action === 'sync') {
+      Alert.alert(
+        'Restore items from Drive?',
+        'This replaces local item data with the item backup. Invoice history will not be downloaded or changed.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Restore items',
+            style: 'destructive',
+            onPress: () => {
+              void restoreItemsFromGoogleDrive()
+                .then(() => {
+                  setDataVersion(version => version + 1);
+                  Alert.alert('Sync complete', 'Item data was restored. Invoices were not downloaded.');
+                })
+                .catch(error => Alert.alert('Sync failed', error instanceof Error ? error.message : 'Unable to restore item data.'));
+            },
+          },
+        ],
+      );
+      return;
+    }
+    if (action === 'configuration') { setActiveAction('configuration'); setEditAction(null); return; }
+
     if (action === 'sales') {
       setActiveAction('sales');
       setEditAction(null);
@@ -91,14 +151,17 @@ const App = () => {
 
         <View style={styles.mainContent}>
           {activeAction === 'add' ? (
-            <AddItems repeatSaleLines={repeatSaleLines} />
+            <AddItems key={`add-${dataVersion}`} repeatSaleLines={repeatSaleLines} />
           ) : activeAction === 'edit' ? (
             <EditItems
+              key={`edit-${dataVersion}`}
               action={editAction}
               onClose={handleCloseEdit}
             />
+          ) : activeAction === 'sales' ? (
+            <SalesHistory key={`sales-${dataVersion}`} onRepeatSale={handleRepeatSale} />
           ) : (
-            <SalesHistory onRepeatSale={handleRepeatSale} />
+            <Configuration />
           )}
         </View>
       </View>

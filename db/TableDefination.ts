@@ -68,6 +68,15 @@ const addMissingItemColumns = () => {
   );
 };
 
+const addMissingSalesColumns = () => {
+  const columns = getTableColumns('Sales');
+
+  if (!columns.has('customer_name')) {
+    db.executeSync('ALTER TABLE Sales ADD COLUMN customer_name TEXT');
+    console.log('Database migration applied: Sales.customer_name');
+  }
+};
+
 const migrateKilogramsToGrams = () => {
   const kilogramValues = "'kg', 'kilogram', 'kilograms'";
 
@@ -114,11 +123,14 @@ export const setupDatabase = async (): Promise<boolean> => {
       CREATE TABLE IF NOT EXISTS Sales (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         invoice_number TEXT NOT NULL UNIQUE,
+        customer_name TEXT,
         total_amount REAL NOT NULL DEFAULT 0,
         total_items REAL NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       );
     `);
+
+    addMissingSalesColumns();
 
     db.executeSync(`
       CREATE TABLE IF NOT EXISTS SaleItems (

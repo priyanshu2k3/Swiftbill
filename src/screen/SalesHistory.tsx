@@ -15,6 +15,7 @@ import {
   type SaleLine,
   type SaleSummary,
 } from '../../db/SalesOperations';
+import { printInvoice } from '../services/InvoicePrinter';
 
 const money = (value: number) => `₹${value.toFixed(2)}`;
 
@@ -57,6 +58,7 @@ function SalesHistory({ onRepeatSale }: SalesHistoryProps) {
             >
               <View>
                 <Text style={styles.invoiceNumber}>{sale.invoice_number}</Text>
+                <Text style={styles.date}>{sale.customer_name || 'Walk-in customer'}</Text>
                 <Text style={styles.date}>{formatDate(sale.created_at)}</Text>
               </View>
               <Text style={styles.amount}>{money(sale.total_amount)}</Text>
@@ -76,6 +78,9 @@ function SalesHistory({ onRepeatSale }: SalesHistoryProps) {
             <ScrollView contentContainerStyle={styles.receiptContent}>
               <Text style={styles.receiptTitle}>Swiftbill Invoice</Text>
               <Text style={styles.invoiceNumber}>{receipt?.invoice_number}</Text>
+              <Text style={styles.date}>
+                Customer: {receipt?.customer_name || 'Walk-in customer'}
+              </Text>
               <Text style={styles.date}>
                 {receipt ? formatDate(receipt.created_at) : ''}
               </Text>
@@ -98,6 +103,16 @@ function SalesHistory({ onRepeatSale }: SalesHistoryProps) {
               </View>
               <TouchableOpacity style={styles.closeButton} onPress={() => setReceipt(null)}>
                 <Text style={styles.closeButtonText}>Close invoice</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.printButton}
+                onPress={() => {
+                  if (receipt) {
+                    void printInvoice(receipt).catch(error => console.error('Invoice print failed:', error));
+                  }
+                }}
+              >
+                <Text style={styles.closeButtonText}>Print invoice</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.repeatButton}
@@ -141,6 +156,7 @@ const styles = StyleSheet.create({
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   totalLabel: { color: '#111827', fontSize: 17, fontWeight: '700' },
   closeButton: { marginTop: 22, borderRadius: 8, paddingVertical: 13, alignItems: 'center', backgroundColor: '#007aff' },
+  printButton: { marginTop: 10, borderRadius: 8, paddingVertical: 13, alignItems: 'center', backgroundColor: '#047857' },
   repeatButton: { marginTop: 10, borderRadius: 8, paddingVertical: 13, alignItems: 'center', backgroundColor: '#16a34a' },
   closeButtonText: { color: '#fff', fontWeight: '700' },
 });

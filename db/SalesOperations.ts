@@ -14,6 +14,7 @@ export interface CartItem {
 export interface SaleSummary {
   id: number;
   invoice_number: string;
+  customer_name: string;
   total_amount: number;
   total_items: number;
   created_at: string;
@@ -49,10 +50,13 @@ const getFirstRow = (rows: unknown): Record<string, unknown> | undefined =>
 
 export const checkoutSale = async (
   cart: CartItem[],
+  customerName: string,
 ): Promise<CheckoutResult> => {
   if (cart.length === 0) {
     throw new Error('Your cart is empty.');
   }
+
+  const savedCustomerName = customerName.trim();
 
   db.executeSync('BEGIN IMMEDIATE TRANSACTION');
 
@@ -111,9 +115,10 @@ export const checkoutSale = async (
     const createdAt = new Date().toISOString();
 
     db.executeSync(
-      `INSERT INTO Sales (invoice_number, total_amount, total_items, created_at)
-       VALUES (?, ?, ?, ?)`,
-      [invoiceNumber, totalAmount, totalItems, createdAt],
+      `INSERT INTO Sales (
+        invoice_number, customer_name, total_amount, total_items, created_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      [invoiceNumber, savedCustomerName, totalAmount, totalItems, createdAt],
     );
 
     const idResult = db.executeSync('SELECT last_insert_rowid() AS id');
@@ -157,11 +162,30 @@ export const checkoutSale = async (
       );
     }
 
+    // Keep the database small: retain the 200 newest completed sales only.
+    db.executeSync(
+      `DELETE FROM SaleItems
+       WHERE sale_id IN (
+         SELECT id FROM Sales
+         ORDER BY id DESC
+         LIMIT -1 OFFSET 200
+       )`,
+    );
+    db.executeSync(
+      `DELETE FROM Sales
+       WHERE id IN (
+         SELECT id FROM Sales
+         ORDER BY id DESC
+         LIMIT -1 OFFSET 200
+       )`,
+    );
+
     db.executeSync('COMMIT');
 
     return {
       id: saleId,
       invoice_number: invoiceNumber,
+      customer_name: savedCustomerName,
       total_amount: totalAmount,
       total_items: totalItems,
       created_at: createdAt,
@@ -178,11 +202,11 @@ export const checkoutSale = async (
 };
 
 export const getRecentSales = async (limit = 10): Promise<SaleSummary[]> => {
-  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 200));
 
   try {
     const result = db.executeSync(
-      `SELECT id, invoice_number, total_amount, total_items, created_at
+      `SELECT id, invoice_number, customer_name, total_amount, total_items, created_at
        FROM Sales
        ORDER BY id DESC
        LIMIT ?`,
@@ -192,6 +216,7 @@ export const getRecentSales = async (limit = 10): Promise<SaleSummary[]> => {
     return ((result.rows || []) as Record<string, unknown>[]).map(row => ({
       id: Number(row.id),
       invoice_number: String(row.invoice_number || ''),
+      customer_name: String(row.customer_name || ''),
       total_amount: Number(row.total_amount || 0),
       total_items: Number(row.total_items || 0),
       created_at: String(row.created_at || ''),
@@ -226,4 +251,13 @@ export const getSaleLines = async (saleId: number): Promise<SaleLine[]> => {
     console.error(`Error fetching invoice #${saleId}:`, error);
     return [];
   }
+};
+
+export const getAllSalesForBackup = async (): Promise<
+  Array<SaleSummary & { lines: SaleLine[] }>
+> => {
+  const sales = await getRecentSales(200);
+  return await Promise.all(
+    sales.map(async sale => ({ ...sale, lines: await getSaleLines(sale.id) })),
+  );
 };

@@ -22,6 +22,7 @@ import {
   type SaleLine,
 } from '../../db/SalesOperations';
 import PasswordGate from '../components/PasswordGate';
+import { printInvoice } from '../services/InvoicePrinter';
 
 const money = (value: number) => `₹${value.toFixed(2)}`;
 const gramQuantityOptions = [100, 200, 250, 500, 1000];
@@ -46,6 +47,9 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
   const [availableQuantity, setAvailableQuantity] = useState(0);
   const [checkingOut, setCheckingOut] = useState(false);
   const [receipt, setReceipt] = useState<CheckoutResult | null>(null);
+  const [customerName, setCustomerName] = useState('');
+  const [customerNameModalVisible, setCustomerNameModalVisible] =
+    useState(false);
   const [searchResults, setSearchResults] = useState<Item[]>([]);
   const [editingCartItemId, setEditingCartItemId] = useState<number | null>(
     null,
@@ -55,6 +59,11 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
   const quantityInputRef = useRef<TextInput>(null);
   const sellingRateInputRef = useRef<TextInput>(null);
   const scrollViewRef = useRef<ScrollView>(null);
+
+  const focusInputAtTop = (inputRef: React.RefObject<TextInput | null>) => {
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
 
   const cartTotal = useMemo(
     () =>
@@ -167,7 +176,7 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
     setUnit(String(item.unit || 'Piece'));
     setAvailableQuantity(Number(item.quantity || 0));
     setSearchResults([]);
-    requestAnimationFrame(() => quantityInputRef.current?.focus());
+    focusInputAtTop(quantityInputRef);
   };
 
   const handleAddToCart = () => {
@@ -263,8 +272,7 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
     setAvailableQuantity(cartItem.available_quantity);
     setSearchResults([]);
     setEditingCartItemId(cartItem.item_id);
-    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
-    requestAnimationFrame(() => quantityInputRef.current?.focus());
+    focusInputAtTop(quantityInputRef);
   };
 
   const changeCartQuantity = (itemIdToChange: number, delta: number) => {
@@ -294,12 +302,13 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
     );
   };
 
-  const performCheckout = async () => {
+  const performCheckout = async (savedCustomerName = customerName) => {
     setCheckingOut(true);
     try {
-      const completedSale = await checkoutSale(cart);
+      const completedSale = await checkoutSale(cart, savedCustomerName);
       setReceipt(completedSale);
       setCart([]);
+      setCustomerName('');
       clearForm();
     } catch (error) {
       const message =
@@ -316,19 +325,18 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
       return;
     }
 
-    Alert.alert(
-      'Complete sale',
-      `Create an invoice for ${money(cartTotal)} and deduct the sold stock?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Checkout',
-          onPress: () => {
-            void performCheckout();
-          },
-        },
-      ],
-    );
+    setCustomerNameModalVisible(true);
+  };
+
+  const submitCustomerName = () => {
+    setCustomerNameModalVisible(false);
+    void performCheckout();
+  };
+
+  const skipCustomerDetails = () => {
+    setCustomerNameModalVisible(false);
+    setCustomerName('');
+    void performCheckout('');
   };
 
   return (
@@ -393,7 +401,7 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
             placeholderTextColor="#888"
             returnKeyType="next"
             blurOnSubmit={false}
-            onSubmitEditing={() => sellingRateInputRef.current?.focus()}
+            onSubmitEditing={() => focusInputAtTop(sellingRateInputRef)}
           />
           {isGramUnit && (
             <View style={styles.quickQuantityContainer}>
@@ -527,6 +535,45 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
       </ScrollView>
 
       <Modal
+        visible={customerNameModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCustomerNameModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.customerNameCard}>
+            <Text style={styles.receiptTitle}>Customer details</Text>
+            <Text style={styles.helperText}>
+              Name or phone number is optional. Skip to generate the invoice now.
+            </Text>
+            <TextInput
+              style={styles.customerNameInput}
+              value={customerName}
+              onChangeText={setCustomerName}
+              placeholder="Enter name or phone number (optional)"
+              autoFocus
+              returnKeyType="done"
+              onSubmitEditing={submitCustomerName}
+            />
+            <View style={styles.customerNameActions}>
+              <TouchableOpacity
+                style={styles.customerNameCancel}
+                onPress={() => setCustomerNameModalVisible(false)}
+              >
+                <Text style={styles.customerNameCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.skipButton} onPress={skipCustomerDetails}>
+                <Text style={styles.skipButtonText}>Skip</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.closeButton} onPress={submitCustomerName}>
+                <Text style={styles.primaryButtonText}>Create invoice</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
         visible={Boolean(receipt)}
         animationType="slide"
         transparent
@@ -537,6 +584,9 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
             <ScrollView contentContainerStyle={styles.receiptContent}>
               <Text style={styles.receiptTitle}>Swiftbill Invoice</Text>
               <Text style={styles.invoiceNumber}>{receipt?.invoice_number}</Text>
+              <Text style={styles.historyDate}>
+                Customer: {receipt?.customer_name}
+              </Text>
               <Text style={styles.historyDate}>
                 {receipt ? formatDate(receipt.created_at) : ''}
               </Text>
@@ -568,6 +618,16 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
                 onPress={() => setReceipt(null)}
               >
                 <Text style={styles.primaryButtonText}>Close invoice</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.printButton}
+                onPress={() => {
+                  if (receipt) {
+                    void printInvoice(receipt).catch(error => Alert.alert('Print failed', error instanceof Error ? error.message : 'Unable to open the print dialog.'));
+                  }
+                }}
+              >
+                <Text style={styles.primaryButtonText}>Print invoice</Text>
               </TouchableOpacity>
             </ScrollView>
           </View>
@@ -802,6 +862,46 @@ const styles = StyleSheet.create({
     color: '#111827',
     fontWeight: '700',
   },
+  customerNameCard: {
+    width: '88%',
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+  },
+  customerNameInput: {
+    borderWidth: 1,
+    borderColor: '#d1d5db',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    color: '#111827',
+    marginTop: 12,
+  },
+  customerNameActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 16,
+  },
+  customerNameCancel: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  customerNameCancelText: {
+    color: '#374151',
+    fontWeight: '700',
+  },
+  skipButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: '#f3f4f6',
+  },
+  skipButtonText: {
+    color: '#374151',
+    fontWeight: '800',
+  },
   historyDate: {
     color: '#6b7280',
     fontSize: 12,
@@ -840,6 +940,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 9,
+  },
+  printButton: {
+    backgroundColor: '#2563eb',
+    borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: 'center',
+    marginTop: 10,
   },
 });
 

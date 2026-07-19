@@ -1,5 +1,6 @@
 import { open } from '@op-engineering/op-sqlite';
 import type { Item } from './TableDefination';
+import { markItemsBackupDirty } from '../src/services/BackupState';
 
 const db = open({ name: 'InventoryData.db' });
 
@@ -54,7 +55,11 @@ export const addItem = async ({
       currentDate,
     ]);
 
-    return Boolean(result.rowsAffected && result.rowsAffected > 0);
+    const didAdd = Boolean(result.rowsAffected && result.rowsAffected > 0);
+    if (didAdd) {
+      void markItemsBackupDirty();
+    }
+    return didAdd;
   } catch (error) {
     console.error('Error adding item:', error);
     return false;
@@ -166,7 +171,11 @@ export const updateSearchItem = async (
       `UPDATE Items SET ${setString} WHERE id = ?`,
       [...values, id],
     );
-    return Boolean(result.rowsAffected && result.rowsAffected > 0);
+    const didUpdate = Boolean(result.rowsAffected && result.rowsAffected > 0);
+    if (didUpdate) {
+      void markItemsBackupDirty();
+    }
+    return didUpdate;
   } catch (error) {
     console.error(`Error updating item #${id}:`, error);
     return false;
@@ -176,7 +185,11 @@ export const updateSearchItem = async (
 export const deleteSearchItem = async (id: number): Promise<boolean> => {
   try {
     const result = db.executeSync('DELETE FROM Items WHERE id = ?', [id]);
-    return Boolean(result.rowsAffected && result.rowsAffected > 0);
+    const didDelete = Boolean(result.rowsAffected && result.rowsAffected > 0);
+    if (didDelete) {
+      void markItemsBackupDirty();
+    }
+    return didDelete;
   } catch (error) {
     console.error(`Error deleting item #${id}:`, error);
     return false;

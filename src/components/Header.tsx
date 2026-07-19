@@ -10,11 +10,12 @@ import {
   Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { changeGoogleAccount, getGoogleAccount } from '../services/DriveBackup';
 
 type HeaderProps = {
   showBack?: boolean;
   onBack?: () => void;
-  onActionSelect?: (action: 'create' | 'update' | 'delete' | 'sales') => void;
+  onActionSelect?: (action: 'create' | 'update' | 'delete' | 'sales' | 'backup' | 'salesBackup' | 'sync' | 'configuration') => void;
 };
 
 const Header: React.FC<HeaderProps> = ({
@@ -24,6 +25,7 @@ const Header: React.FC<HeaderProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [drawerVisible, setDrawerVisible] = useState(false);
+  const [googleAccount, setGoogleAccount] = useState<{ email: string; name?: string | null } | null>(null);
 
   // Animated value for sliding drawer from the right
   const screenWidth = Dimensions.get('window').width;
@@ -49,6 +51,24 @@ const Header: React.FC<HeaderProps> = ({
   const openDrawer = () => setDrawerVisible(true);
   const closeDrawer = () => setDrawerVisible(false);
 
+  useEffect(() => {
+    void getGoogleAccount().then(account => {
+      setGoogleAccount(account ? { email: account.user.email, name: account.user.name } : null);
+    });
+  }, []);
+
+  const handleChangeGoogleAccount = async () => {
+    try {
+      const account = await changeGoogleAccount();
+      setGoogleAccount({ email: account.email, name: account.name });
+    } catch (error) {
+      // Cancellation is intentionally silent; the existing account remains active.
+      if (error instanceof Error && !error.message.includes('cancelled')) {
+        console.error('Google account change failed:', error);
+      }
+    }
+  };
+
   const handleCreate = () => {
     closeDrawer();
     onActionSelect?.('create');
@@ -69,6 +89,21 @@ const Header: React.FC<HeaderProps> = ({
     onActionSelect?.('sales');
   };
 
+  const handleBackup = () => {
+    closeDrawer();
+    onActionSelect?.('backup');
+  };
+  const handleSalesBackup = () => {
+    closeDrawer();
+    onActionSelect?.('salesBackup');
+  };
+
+  const handleSync = () => {
+    closeDrawer();
+    onActionSelect?.('sync');
+  };
+  const handleConfiguration = () => { closeDrawer(); onActionSelect?.('configuration'); };
+
   return (
     <View>
       <View style={[styles.container, { paddingTop: insets.top || 8 }]}>
@@ -76,6 +111,7 @@ const Header: React.FC<HeaderProps> = ({
           <TouchableOpacity onPress={onBack} style={styles.backButton}>
             <Text style={styles.backText}>‹ Back</Text>
           </TouchableOpacity>
+
         )}
         <TouchableOpacity onPress={openDrawer} style={styles.accountButton}>
           <Text style={styles.accountIcon}>👤</Text>
@@ -96,7 +132,16 @@ const Header: React.FC<HeaderProps> = ({
         >
           <View style={styles.drawerHeader}>
             <Text style={styles.drawerTitle}>Item Management</Text>
+            <Text style={styles.accountLabel}>Google Drive account</Text>
+            <Text style={styles.accountEmail}>
+              {googleAccount ? googleAccount.email : 'Not signed in'}
+            </Text>
           </View>
+
+          <TouchableOpacity style={styles.accountOption} onPress={handleChangeGoogleAccount}>
+            <Text style={styles.accountOptionText}>Change Google account</Text>
+            <Text style={styles.drawerSubText}>Choose the Drive account for backups</Text>
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.drawerOption, styles.createOption]}
@@ -131,10 +176,38 @@ const Header: React.FC<HeaderProps> = ({
           </TouchableOpacity>
 
           <TouchableOpacity
+            style={[styles.drawerOption, styles.backupOption]}
+            onPress={handleBackup}
+          >
+            <Text style={styles.backupText}>Backup to Google Drive</Text>
+            <Text style={styles.drawerSubText}>Save items and invoices now</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.drawerOption, styles.salesBackupOption]}
+            onPress={handleSalesBackup}
+          >
+            <Text style={styles.salesBackupText}>Backup sales orders</Text>
+            <Text style={styles.drawerSubText}>Save invoice history as a separate backup</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.drawerOption, styles.syncOption]}
+            onPress={handleSync}
+          >
+            <Text style={styles.syncText}>Sync items from Drive</Text>
+            <Text style={styles.drawerSubText}>Restore items only; invoices stay local</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={[styles.drawerOption, styles.closeOption]}
             onPress={closeDrawer}
           >
             <Text style={styles.closeText}>✕ Close</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.drawerOption, styles.configurationOption]} onPress={handleConfiguration}>
+            <Text style={styles.configurationText}>Configuration</Text>
+            <Text style={styles.drawerSubText}>Business details and printing setup</Text>
           </TouchableOpacity>
         </Animated.View>
       </Modal>
@@ -237,6 +310,28 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#d9534f',
   },
+  accountLabel: {
+    marginTop: 8,
+    fontSize: 12,
+    color: '#666',
+  },
+  accountEmail: {
+    marginTop: 2,
+    fontSize: 13,
+    color: '#111827',
+  },
+  accountOption: {
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    backgroundColor: '#eef6ff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#dbeafe',
+  },
+  accountOptionText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#1d4ed8',
+  },
   salesOption: {
     backgroundColor: '#eff6ff',
   },
@@ -245,6 +340,26 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#007aff',
   },
+  backupOption: {
+    backgroundColor: '#ecfdf5',
+  },
+  backupText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#047857',
+  },
+  salesBackupOption: { backgroundColor: '#fff7ed' },
+  salesBackupText: { fontSize: 15, fontWeight: '600', color: '#c2410c' },
+  syncOption: {
+    backgroundColor: '#f5f3ff',
+  },
+  syncText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#6d28d9',
+  },
+  configurationOption: { backgroundColor: '#fff7ed' },
+  configurationText: { fontSize: 15, fontWeight: '600', color: '#c2410c' },
   closeOption: {
     marginTop: 8,
   },
