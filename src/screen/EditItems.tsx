@@ -66,7 +66,9 @@ const EditItems: React.FC<EditItemsProps> = ({
     }
 
     return items.filter(item =>
-      `${item.item_name} ${item.search_tags || ''}`.toLowerCase().includes(query),
+      `${item.item_name} ${item.search_tags || ''}`
+        .toLowerCase()
+        .includes(query),
     );
   }, [filter, items]);
 
@@ -126,7 +128,10 @@ const EditItems: React.FC<EditItemsProps> = ({
     }
 
     if (!Number.isFinite(parsedPurchasePrice) || parsedPurchasePrice < 0) {
-      Alert.alert('Validation error', 'Purchase price must be zero or greater.');
+      Alert.alert(
+        'Validation error',
+        'Purchase price must be zero or greater.',
+      );
       return null;
     }
 
@@ -238,20 +243,16 @@ const EditItems: React.FC<EditItemsProps> = ({
       return;
     }
 
-    Alert.alert(
-      'Delete item',
-      `Delete "${selected.item_name}" permanently?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            void performDelete();
-          },
+    Alert.alert('Delete item', `Delete "${selected.item_name}" permanently?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          void performDelete();
         },
-      ],
-    );
+      },
+    ]);
   };
 
   const isEditable = action === 'create' || action === 'update';
@@ -260,7 +261,11 @@ const EditItems: React.FC<EditItemsProps> = ({
     if (action === 'create') {
       return (
         <TouchableOpacity
-          style={[styles.button, styles.createButton, saving && styles.disabled]}
+          style={[
+            styles.button,
+            styles.createButton,
+            saving && styles.disabled,
+          ]}
           onPress={handleCreate}
           disabled={saving}
         >
@@ -358,8 +363,8 @@ const EditItems: React.FC<EditItemsProps> = ({
             {action === 'create'
               ? 'Create item'
               : action === 'update'
-                ? 'Update item'
-                : 'Delete item'}
+              ? 'Update item'
+              : 'Delete item'}
           </Text>
 
           {action !== 'create' && (
@@ -440,7 +445,11 @@ const EditItems: React.FC<EditItemsProps> = ({
 
           <Text style={styles.label}>Unit</Text>
           <TouchableOpacity
-            style={[styles.input, styles.unitSelector, !isEditable && styles.readOnlyInput]}
+            style={[
+              styles.input,
+              styles.unitSelector,
+              !isEditable && styles.readOnlyInput,
+            ]}
             onPress={() => setUnitPickerVisible(true)}
             disabled={!isEditable}
           >

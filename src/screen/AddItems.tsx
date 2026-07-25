@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  pick,
+  keepLocalCopy,
+  isErrorWithCode,
+  errorCodes,
+} from '@react-native-documents/picker';
+import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
@@ -23,6 +29,7 @@ import {
 } from '../../db/SalesOperations';
 import PasswordGate from '../components/PasswordGate';
 import { printInvoice } from '../services/InvoicePrinter';
+import { readBillFile, type BillEntry } from '../services/BillFile';
 
 const money = (value: number) => `₹${value.toFixed(2)}`;
 const gramQuantityOptions = [100, 200, 250, 500, 1000];
@@ -34,9 +41,11 @@ const formatDate = (value: string) => {
 
 type AddItemsProps = {
   repeatSaleLines?: SaleLine[] | null;
+  incomingBillUri?: string | null;
+  importRequest?: number;
 };
 
-function AddItems({ repeatSaleLines = null }: AddItemsProps) {
+function AddItems({ repeatSaleLines = null, incomingBillUri, importRequest = 0 }: AddItemsProps) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [itemId, setItemId] = useState<number | null>(null);
   const [itemName, setItemName] = useState('');
@@ -50,6 +59,8 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerNameModalVisible, setCustomerNameModalVisible] =
     useState(false);
+  const [billReview, setBillReview] = useState<BillEntry[] | null>(null);
+  const [billCustomer, setBillCustomer] = useState('');
   const [searchResults, setSearchResults] = useState<Item[]>([]);
   const [editingCartItemId, setEditingCartItemId] = useState<number | null>(
     null,
@@ -76,10 +87,7 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
   );
 
   const cartQuantity = useMemo(
-    () =>
-      Number(
-        cart.reduce((sum, item) => sum + item.quantity, 0).toFixed(3),
-      ),
+    () => Number(cart.reduce((sum, item) => sum + item.quantity, 0).toFixed(3)),
     [cart],
   );
 
@@ -97,6 +105,67 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
     setAvailableQuantity(0);
     setSearchResults([]);
     setEditingCartItemId(null);
+  };
+
+  const importBillFromUri = async (uri: string, fileName = 'import.bill') => {
+    const localCopy = await keepLocalCopy({ files: [{ uri, fileName }], destination: 'cachesDirectory' });
+    const copied = localCopy[0];
+    if (copied.status !== 'success') throw new Error(copied.copyError ?? 'Unable to copy the selected .bill file.');
+    const bill = await readBillFile(copied.localUri);
+    setBillCustomer(bill.customerName);
+    setBillReview(bill.entries);
+  };
+
+  const importBill = async () => {
+    try {
+      const [picked] = await pick({
+        allowMultiSelection: false,
+        type: ['application/octet-stream', 'application/json'],
+      });
+
+      if (!picked.name?.toLowerCase().endsWith('.bill')) {
+        throw new Error('Select a .bill file.');
+      }
+
+      await importBillFromUri(picked.uri, picked.name ?? 'import.bill');
+    } catch (error) {
+      if (
+        !isErrorWithCode(error) ||
+        error.code !== errorCodes.OPERATION_CANCELED
+      ) {
+        Alert.alert(
+          'Import failed',
+          error instanceof Error
+            ? error.message
+            : 'Unable to import the .bill file.',
+        );
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (incomingBillUri) void importBillFromUri(incomingBillUri).catch(error =>
+      Alert.alert('Import failed', error instanceof Error ? error.message : 'Unable to import the .bill file.'),
+    );
+  }, [incomingBillUri]);
+
+  useEffect(() => {
+    if (importRequest > 0) void importBill();
+  }, [importRequest]);
+
+  const addImportedEntriesToCart = (entries: BillEntry[]) => {
+    setCart(current => entries.reduce<CartItem[]>((updatedCart, entry) => {
+      const importedCartItem: CartItem = { item_id: Number(entry.item.id), item_name: entry.item.item_name, quantity: entry.quantity, unit: String(entry.item.unit || 'Piece'), unit_price: Number(entry.item.selling_price || 0), available_quantity: Number(entry.item.quantity || 0) };
+      const existing = updatedCart.find(item => item.item_id === importedCartItem.item_id);
+      if (!existing) return [...updatedCart, importedCartItem];
+      return updatedCart.map(item => item.item_id === importedCartItem.item_id ? { ...item, quantity: item.quantity + importedCartItem.quantity, unit: importedCartItem.unit, unit_price: importedCartItem.unit_price, available_quantity: importedCartItem.available_quantity } : item);
+    }, current));
+  };
+
+  const finishBillReview = () => {
+    if (billReview) addImportedEntriesToCart(billReview);
+    setBillReview(null);
+    if (billCustomer) setCustomerName(billCustomer);
   };
 
   useEffect(() => {
@@ -312,7 +381,9 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
       clearForm();
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Checkout could not be completed.';
+        error instanceof Error
+          ? error.message
+          : 'Checkout could not be completed.';
       Alert.alert('Checkout failed', message);
     } finally {
       setCheckingOut(false);
@@ -497,7 +568,9 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
                   <TouchableOpacity onPress={() => editCartItem(item)}>
                     <Text style={styles.editText}>Edit</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => removeFromCart(item.item_id)}>
+                  <TouchableOpacity
+                    onPress={() => removeFromCart(item.item_id)}
+                  >
                     <Text style={styles.removeText}>Remove</Text>
                   </TouchableOpacity>
                 </View>
@@ -527,12 +600,48 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
             {checkingOut ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.primaryButtonText}>Checkout and create invoice</Text>
+              <Text style={styles.primaryButtonText}>
+                Checkout and create invoice
+              </Text>
             )}
           </TouchableOpacity>
         </View>
-
       </ScrollView>
+
+      <Modal
+        visible={Boolean(billReview)}
+        animationType="slide"
+        onRequestClose={() => setBillReview(null)}
+      >
+        <View style={styles.billReviewScreen}>
+          <Text style={styles.sectionTitle}>Review imported bill</Text>
+          <Text style={styles.helperText}>
+            Delete any items you do not want, then continue to add the rest to the bill.
+          </Text>
+          <ScrollView>
+            {billReview?.map(entry => (
+              <BillReviewRow
+                key={entry.item.id}
+                entry={entry}
+                onRemove={() =>
+                  setBillReview(
+                    current =>
+                      current?.filter(
+                        value => value.item.id !== entry.item.id,
+                      ) || null,
+                  )
+                }
+              />
+            ))}
+          </ScrollView>
+          <TouchableOpacity
+            style={styles.closeButton}
+            onPress={finishBillReview}
+          >
+            <Text style={styles.primaryButtonText}>Done — go to billing</Text>
+          </TouchableOpacity>
+        </View>
+      </Modal>
 
       <Modal
         visible={customerNameModalVisible}
@@ -544,7 +653,8 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
           <View style={styles.customerNameCard}>
             <Text style={styles.receiptTitle}>Customer details</Text>
             <Text style={styles.helperText}>
-              Name or phone number is optional. Skip to generate the invoice now.
+              Name or phone number is optional. Skip to generate the invoice
+              now.
             </Text>
             <TextInput
               style={styles.customerNameInput}
@@ -562,10 +672,16 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
               >
                 <Text style={styles.customerNameCancelText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.skipButton} onPress={skipCustomerDetails}>
+              <TouchableOpacity
+                style={styles.skipButton}
+                onPress={skipCustomerDetails}
+              >
                 <Text style={styles.skipButtonText}>Skip</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.closeButton} onPress={submitCustomerName}>
+              <TouchableOpacity
+                style={styles.closeButton}
+                onPress={submitCustomerName}
+              >
                 <Text style={styles.primaryButtonText}>Create invoice</Text>
               </TouchableOpacity>
             </View>
@@ -583,7 +699,9 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
           <View style={styles.receiptCard}>
             <ScrollView contentContainerStyle={styles.receiptContent}>
               <Text style={styles.receiptTitle}>Swiftbill Invoice</Text>
-              <Text style={styles.invoiceNumber}>{receipt?.invoice_number}</Text>
+              <Text style={styles.invoiceNumber}>
+                {receipt?.invoice_number}
+              </Text>
               <Text style={styles.historyDate}>
                 Customer: {receipt?.customer_name}
               </Text>
@@ -594,7 +712,10 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
               <View style={styles.receiptDivider} />
 
               {receipt?.lines.map((line, index) => (
-                <View key={`${line.item_id}-${index}`} style={styles.receiptLine}>
+                <View
+                  key={`${line.item_id}-${index}`}
+                  style={styles.receiptLine}
+                >
                   <View style={styles.cartMain}>
                     <Text style={styles.cartName}>{line.item_name}</Text>
                     <Text style={styles.cartDetail}>
@@ -623,7 +744,14 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
                 style={styles.printButton}
                 onPress={() => {
                   if (receipt) {
-                    void printInvoice(receipt).catch(error => Alert.alert('Print failed', error instanceof Error ? error.message : 'Unable to open the print dialog.'));
+                    void printInvoice(receipt).catch(error =>
+                      Alert.alert(
+                        'Print failed',
+                        error instanceof Error
+                          ? error.message
+                          : 'Unable to open the print dialog.',
+                      ),
+                    );
                   }
                 }}
               >
@@ -634,6 +762,29 @@ function AddItems({ repeatSaleLines = null }: AddItemsProps) {
         </View>
       </Modal>
     </KeyboardAvoidingView>
+  );
+}
+
+function BillReviewRow({
+  entry,
+  onRemove,
+}: {
+  entry: BillEntry;
+  onRemove: () => void;
+}) {
+  return (
+    <View style={styles.billRow}>
+      <View style={styles.billRowContent}>
+        <Text style={styles.cartName}>{entry.item.item_name}</Text>
+        <Text style={styles.cartDetail}>
+          {entry.quantity} {entry.item.unit} ×{' '}
+          {money(Number(entry.item.selling_price || 0))}
+        </Text>
+      </View>
+      <TouchableOpacity onPress={onRemove} style={styles.billDeleteButton}>
+        <Text style={styles.billDeleteText}>Delete</Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -793,6 +944,26 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 3,
   },
+  importButton: {
+    backgroundColor: '#eff6ff',
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  importButtonText: { color: '#1d4ed8', fontWeight: '800' },
+  billReviewScreen: { flex: 1, padding: 20, backgroundColor: '#f5f7fb' },
+  billRow: {
+    backgroundColor: '#fff',
+    padding: 16,
+    borderRadius: 10,
+    marginVertical: 5,
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  billRowContent: { flex: 1 },
+  billDeleteButton: { alignSelf: 'flex-end', marginTop: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 7, backgroundColor: '#fee2e2' },
+  billDeleteText: { color: '#b91c1c', fontWeight: '700' },
   cartRight: {
     alignItems: 'flex-end',
   },

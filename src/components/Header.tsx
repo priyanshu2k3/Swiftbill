@@ -5,6 +5,7 @@ import {
   StyleSheet,
   TouchableOpacity,
   Modal,
+  ScrollView,
   TouchableWithoutFeedback,
   Animated,
   Dimensions,
@@ -15,7 +16,20 @@ import { changeGoogleAccount, getGoogleAccount } from '../services/DriveBackup';
 type HeaderProps = {
   showBack?: boolean;
   onBack?: () => void;
-  onActionSelect?: (action: 'create' | 'update' | 'delete' | 'sales' | 'backup' | 'salesBackup' | 'sync' | 'configuration') => void;
+  onActionSelect?: (
+    action:
+      | 'create'
+      | 'update'
+      | 'delete'
+      | 'sales'
+      | 'backup'
+      | 'salesBackup'
+      | 'sync'
+      | 'configuration'
+      | 'import'
+      | 'catalogue'
+      | 'completeCatalogue',
+  ) => void;
 };
 
 const Header: React.FC<HeaderProps> = ({
@@ -25,7 +39,10 @@ const Header: React.FC<HeaderProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [drawerVisible, setDrawerVisible] = useState(false);
-  const [googleAccount, setGoogleAccount] = useState<{ email: string; name?: string | null } | null>(null);
+  const [googleAccount, setGoogleAccount] = useState<{
+    email: string;
+    name?: string | null;
+  } | null>(null);
 
   // Animated value for sliding drawer from the right
   const screenWidth = Dimensions.get('window').width;
@@ -53,9 +70,12 @@ const Header: React.FC<HeaderProps> = ({
 
   useEffect(() => {
     void getGoogleAccount().then(account => {
-      setGoogleAccount(account ? { email: account.user.email, name: account.user.name } : null);
+      setGoogleAccount(
+        account ? { email: account.user.email, name: account.user.name } : null,
+      );
     });
   }, []);
+
 
   const handleChangeGoogleAccount = async () => {
     try {
@@ -102,7 +122,22 @@ const Header: React.FC<HeaderProps> = ({
     closeDrawer();
     onActionSelect?.('sync');
   };
-  const handleConfiguration = () => { closeDrawer(); onActionSelect?.('configuration'); };
+  const handleConfiguration = () => {
+    closeDrawer();
+    onActionSelect?.('configuration');
+  };
+  const handleImport = () => {
+    closeDrawer();
+    onActionSelect?.('import');
+  };
+  const handleCatalogue = () => {
+    closeDrawer();
+    onActionSelect?.('catalogue');
+  };
+  const handleCompleteCatalogue = () => {
+    closeDrawer();
+    onActionSelect?.('completeCatalogue');
+  };
 
   return (
     <View>
@@ -111,7 +146,6 @@ const Header: React.FC<HeaderProps> = ({
           <TouchableOpacity onPress={onBack} style={styles.backButton}>
             <Text style={styles.backText}>‹ Back</Text>
           </TouchableOpacity>
-
         )}
         <TouchableOpacity onPress={openDrawer} style={styles.accountButton}>
           <Text style={styles.accountIcon}>👤</Text>
@@ -130,85 +164,142 @@ const Header: React.FC<HeaderProps> = ({
             { width: drawerWidth, transform: [{ translateX: anim }] },
           ]}
         >
-          <View style={styles.drawerHeader}>
-            <Text style={styles.drawerTitle}>Item Management</Text>
-            <Text style={styles.accountLabel}>Google Drive account</Text>
-            <Text style={styles.accountEmail}>
-              {googleAccount ? googleAccount.email : 'Not signed in'}
-            </Text>
-          </View>
-
-          <TouchableOpacity style={styles.accountOption} onPress={handleChangeGoogleAccount}>
-            <Text style={styles.accountOptionText}>Change Google account</Text>
-            <Text style={styles.drawerSubText}>Choose the Drive account for backups</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.drawerOption, styles.createOption]}
-            onPress={handleCreate}
+          <ScrollView
+            contentContainerStyle={styles.drawerContent}
+            showsVerticalScrollIndicator
+            keyboardShouldPersistTaps="handled"
           >
-            <Text style={styles.createText}>➕ Create Item</Text>
-            <Text style={styles.drawerSubText}>Add a new item to inventory</Text>
-          </TouchableOpacity>
+            <View style={styles.drawerHeader}>
+              <Text style={styles.drawerTitle}>Item Management</Text>
+              <Text style={styles.accountLabel}>Google Drive account</Text>
+              <Text style={styles.accountEmail}>
+                {googleAccount ? googleAccount.email : 'Not signed in'}
+              </Text>
+            </View>
 
-          <TouchableOpacity
-            style={[styles.drawerOption, styles.updateOption]}
-            onPress={handleUpdate}
-          >
-            <Text style={styles.updateText}>✏️ Update Item</Text>
-            <Text style={styles.drawerSubText}>Edit existing item details</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.accountOption}
+              onPress={handleChangeGoogleAccount}
+            >
+              <Text style={styles.accountOptionText}>
+                Change Google account
+              </Text>
+              <Text style={styles.drawerSubText}>
+                Choose the Drive account for backups
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.drawerOption, styles.deleteOption]}
-            onPress={handleDelete}
-          >
-            <Text style={styles.deleteText}>🗑️ Delete Item</Text>
-            <Text style={styles.drawerSubText}>Remove an item from inventory</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.createOption]}
+              onPress={handleCreate}
+            >
+              <Text style={styles.createText}>➕ Create Item</Text>
+              <Text style={styles.drawerSubText}>
+                Add a new item to inventory
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.configurationOption]}
+              onPress={handleCompleteCatalogue}
+            >
+              <Text style={styles.configurationText}>Export complete item catalogue</Text>
+              <Text style={styles.drawerSubText}>Save every item field, including purchase and selling prices</Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.drawerOption, styles.salesOption]}
-            onPress={handleSales}
-          >
-            <Text style={styles.salesText}>Recent sales</Text>
-            <Text style={styles.drawerSubText}>View completed invoices</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.updateOption]}
+              onPress={handleUpdate}
+            >
+              <Text style={styles.updateText}>✏️ Update Item</Text>
+              <Text style={styles.drawerSubText}>
+                Edit existing item details
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.drawerOption, styles.backupOption]}
-            onPress={handleBackup}
-          >
-            <Text style={styles.backupText}>Backup to Google Drive</Text>
-            <Text style={styles.drawerSubText}>Save items and invoices now</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.deleteOption]}
+              onPress={handleDelete}
+            >
+              <Text style={styles.deleteText}>🗑️ Delete Item</Text>
+              <Text style={styles.drawerSubText}>
+                Remove an item from inventory
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.drawerOption, styles.salesBackupOption]}
-            onPress={handleSalesBackup}
-          >
-            <Text style={styles.salesBackupText}>Backup sales orders</Text>
-            <Text style={styles.drawerSubText}>Save invoice history as a separate backup</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.salesOption]}
+              onPress={handleSales}
+            >
+              <Text style={styles.salesText}>Recent sales</Text>
+              <Text style={styles.drawerSubText}>View completed invoices</Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.drawerOption, styles.syncOption]}
-            onPress={handleSync}
-          >
-            <Text style={styles.syncText}>Sync items from Drive</Text>
-            <Text style={styles.drawerSubText}>Restore items only; invoices stay local</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.backupOption]}
+              onPress={handleBackup}
+            >
+              <Text style={styles.backupText}>Backup to Google Drive</Text>
+              <Text style={styles.drawerSubText}>
+                Save items and invoices now
+              </Text>
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.drawerOption, styles.closeOption]}
-            onPress={closeDrawer}
-          >
-            <Text style={styles.closeText}>✕ Close</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.drawerOption, styles.configurationOption]} onPress={handleConfiguration}>
-            <Text style={styles.configurationText}>Configuration</Text>
-            <Text style={styles.drawerSubText}>Business details and printing setup</Text>
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.salesBackupOption]}
+              onPress={handleSalesBackup}
+            >
+              <Text style={styles.salesBackupText}>Backup sales orders</Text>
+              <Text style={styles.drawerSubText}>
+                Save invoice history as a separate backup
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.syncOption]}
+              onPress={handleSync}
+            >
+              <Text style={styles.syncText}>Sync items from Drive</Text>
+              <Text style={styles.drawerSubText}>
+                Restore items only; invoices stay local
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.configurationOption]}
+              onPress={handleImport}
+            >
+              <Text style={styles.configurationText}>Import .bill file</Text>
+              <Text style={styles.drawerSubText}>
+                Open a saved bill and add it to the current bill
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.configurationOption]}
+              onPress={handleCatalogue}
+            >
+              <Text style={styles.configurationText}>
+                Export item catalogue
+              </Text>
+              <Text style={styles.drawerSubText}>
+                Save item details as a local JSON file
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.closeOption]}
+              onPress={closeDrawer}
+            >
+              <Text style={styles.closeText}>✕ Close</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.drawerOption, styles.configurationOption]}
+              onPress={handleConfiguration}
+            >
+              <Text style={styles.configurationText}>Configuration</Text>
+              <Text style={styles.drawerSubText}>
+                Business details and printing setup
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
         </Animated.View>
       </Modal>
     </View>
@@ -261,6 +352,9 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: -2, height: 0 },
     paddingTop: 24,
+  },
+  drawerContent: {
+    paddingBottom: 24,
   },
   drawerHeader: {
     paddingHorizontal: 16,

@@ -14,12 +14,6 @@ const escapeHtml = (value: string | number) =>
 const money = (value: number) => `&#8377;${value.toFixed(2)}`;
 
 export const printInvoice = async (invoice: CheckoutResult) => {
-  if (!RNPrint || typeof RNPrint.print !== 'function') {
-    throw new Error(
-      'The Android print module is not available. Rebuild the app after installing react-native-print.',
-    );
-  }
-
   const config = await getAppConfiguration();
   const width =
     config.paperSize === '58mm'
