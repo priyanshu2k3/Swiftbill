@@ -39,6 +39,7 @@ const Header: React.FC<HeaderProps> = ({
 }) => {
   const insets = useSafeAreaInsets();
   const [drawerVisible, setDrawerVisible] = useState(false);
+  const [openSection, setOpenSection] = useState<'inventory' | 'sales' | 'settings' | null>('inventory');
   const [googleAccount, setGoogleAccount] = useState<{
     email: string;
     name?: string | null;
@@ -189,6 +190,10 @@ const Header: React.FC<HeaderProps> = ({
               </Text>
             </TouchableOpacity>
 
+            <TouchableOpacity style={styles.drawerSection} onPress={() => setOpenSection(openSection === 'inventory' ? null : 'inventory')}>
+              <Text style={styles.drawerSectionText}>Inventory {openSection === 'inventory' ? '⌃' : '⌄'}</Text>
+            </TouchableOpacity>
+            {openSection === 'inventory' && <>
             <TouchableOpacity
               style={[styles.drawerOption, styles.createOption]}
               onPress={handleCreate}
@@ -202,7 +207,7 @@ const Header: React.FC<HeaderProps> = ({
               style={[styles.drawerOption, styles.configurationOption]}
               onPress={handleCompleteCatalogue}
             >
-              <Text style={styles.configurationText}>Export complete item catalogue</Text>
+              <Text style={styles.configurationText}>Export complete catalogue</Text>
               <Text style={styles.drawerSubText}>Save every item field, including purchase and selling prices</Text>
             </TouchableOpacity>
 
@@ -230,15 +235,20 @@ const Header: React.FC<HeaderProps> = ({
               style={[styles.drawerOption, styles.salesOption]}
               onPress={handleSales}
             >
-              <Text style={styles.salesText}>Recent sales</Text>
+              <Text style={styles.salesText}>Sales history</Text>
               <Text style={styles.drawerSubText}>View completed invoices</Text>
             </TouchableOpacity>
 
+            </>}
+            <TouchableOpacity style={styles.drawerSection} onPress={() => setOpenSection(openSection === 'sales' ? null : 'sales')}>
+              <Text style={styles.drawerSectionText}>Sales and data {openSection === 'sales' ? '⌃' : '⌄'}</Text>
+            </TouchableOpacity>
+            {openSection === 'sales' && <>
             <TouchableOpacity
               style={[styles.drawerOption, styles.backupOption]}
               onPress={handleBackup}
             >
-              <Text style={styles.backupText}>Backup to Google Drive</Text>
+              <Text style={styles.backupText}>Back up to Google Drive</Text>
               <Text style={styles.drawerSubText}>
                 Save items and invoices now
               </Text>
@@ -248,7 +258,7 @@ const Header: React.FC<HeaderProps> = ({
               style={[styles.drawerOption, styles.salesBackupOption]}
               onPress={handleSalesBackup}
             >
-              <Text style={styles.salesBackupText}>Backup sales orders</Text>
+              <Text style={styles.salesBackupText}>Back up sales history</Text>
               <Text style={styles.drawerSubText}>
                 Save invoice history as a separate backup
               </Text>
@@ -258,7 +268,7 @@ const Header: React.FC<HeaderProps> = ({
               style={[styles.drawerOption, styles.syncOption]}
               onPress={handleSync}
             >
-              <Text style={styles.syncText}>Sync items from Drive</Text>
+              <Text style={styles.syncText}>Restore items from Drive</Text>
               <Text style={styles.drawerSubText}>
                 Restore items only; invoices stay local
               </Text>
@@ -267,7 +277,7 @@ const Header: React.FC<HeaderProps> = ({
               style={[styles.drawerOption, styles.configurationOption]}
               onPress={handleImport}
             >
-              <Text style={styles.configurationText}>Import .bill file</Text>
+              <Text style={styles.configurationText}>Import a bill file</Text>
               <Text style={styles.drawerSubText}>
                 Open a saved bill and add it to the current bill
               </Text>
@@ -277,28 +287,34 @@ const Header: React.FC<HeaderProps> = ({
               onPress={handleCatalogue}
             >
               <Text style={styles.configurationText}>
-                Export item catalogue
+                Export catalogue
               </Text>
               <Text style={styles.drawerSubText}>
                 Save item details as a local JSON file
               </Text>
             </TouchableOpacity>
 
+            </>}
             <TouchableOpacity
               style={[styles.drawerOption, styles.closeOption]}
               onPress={closeDrawer}
             >
               <Text style={styles.closeText}>✕ Close</Text>
             </TouchableOpacity>
+            <TouchableOpacity style={styles.drawerSection} onPress={() => setOpenSection(openSection === 'settings' ? null : 'settings')}>
+              <Text style={styles.drawerSectionText}>Settings {openSection === 'settings' ? '⌃' : '⌄'}</Text>
+            </TouchableOpacity>
+            {openSection === 'settings' && <>
             <TouchableOpacity
               style={[styles.drawerOption, styles.configurationOption]}
               onPress={handleConfiguration}
             >
-              <Text style={styles.configurationText}>Configuration</Text>
+              <Text style={styles.configurationText}>Business and printing settings</Text>
               <Text style={styles.drawerSubText}>
                 Business details and printing setup
               </Text>
             </TouchableOpacity>
+            </>}
           </ScrollView>
         </Animated.View>
       </Modal>
@@ -373,6 +389,23 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#f2f2f2',
     marginVertical: 2,
+  },
+  drawerSection: {
+    minHeight: 54,
+    marginTop: 12,
+    marginHorizontal: 10,
+    paddingHorizontal: 15,
+    borderRadius: 12,
+    justifyContent: 'center',
+    backgroundColor: '#eef2ff',
+    borderWidth: 1,
+    borderColor: '#dbeafe',
+  },
+  drawerSectionText: {
+    color: '#1e3a8a',
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
   drawerSubText: {
     fontSize: 12,
